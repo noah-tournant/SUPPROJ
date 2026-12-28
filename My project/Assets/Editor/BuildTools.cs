@@ -65,6 +65,8 @@ public static class BuildTools
         // Gzip + décompression dans le navigateur : marche sur n'importe quel hébergeur, sans réglage serveur
         PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Gzip;
         PlayerSettings.WebGL.decompressionFallback = true;
+        // Page du site sans logos Unity : Assets/WebGLTemplates/Supinfo
+        PlayerSettings.WebGL.template = "PROJECT:Supinfo";
 
         Directory.CreateDirectory(folder);
         BuildReport report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
