@@ -7,6 +7,14 @@ public class FirstPersonOnly : MonoBehaviour
     [Tooltip("Avancement de la transition (CameraFollow.FirstPersonBlend) à partir duquel les objets s'affichent")]
     public float showAt = 0.8f;
 
+    [Tooltip("Affiché seulement si le joueur local est à cet étage ou en dessous (FloorLevel)")]
+    public int maxLevel = 99;
+
+    [Tooltip("Affiché aussi en vue du dessus quand le joueur local est hors du bâtiment (façade)")]
+    public bool showFromOutside;
+    [Tooltip("Emprise du bâtiment au sol (x, z), pour showFromOutside")]
+    public Vector2 buildingMin, buildingMax;
+
     Renderer[] renderers;
     Light[] lights;
     bool shown = true;
@@ -21,7 +29,14 @@ public class FirstPersonOnly : MonoBehaviour
     void LateUpdate()
     {
         CameraFollow cam = CameraFollow.Instance;
-        Show(cam != null && cam.FirstPersonBlend >= showAt);
+        Show(cam != null && FloorLevel.Current <= maxLevel && (cam.FirstPersonBlend >= showAt || showFromOutside && IsOutside(cam.target)));
+    }
+
+    bool IsOutside(Transform player)
+    {
+        if (player == null) return false;
+        Vector3 p = player.position;
+        return p.x < buildingMin.x || p.x > buildingMax.x || p.z < buildingMin.y || p.z > buildingMax.y;
     }
 
     void Show(bool on)

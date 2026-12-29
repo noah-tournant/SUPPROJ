@@ -33,8 +33,10 @@ public class NetworkGameManager : MonoBehaviour
     public GameObject[] playerPrefabs;
     [Tooltip("Palettes de couleurs City People (people_pal...)")]
     public Material[] palettes;
-    [Tooltip("Écart entre les joueurs à l'apparition (ils sont placés en spirale)")]
+    [Tooltip("Écart entre les joueurs à l'apparition (en rangs de trois)")]
     public float spawnSpacing = 1.3f;
+    [Tooltip("Milieu de la zone d'apparition : le trottoir devant l'entrée du campus")]
+    public Vector3 spawnCenter = new Vector3(0f, 0f, 13.2f);
     [Tooltip("Objet réseau qui partage l'état des portes (créé par le serveur dans la scène de jeu)")]
     public GameObject doorNetworkPrefab;
 
@@ -196,11 +198,11 @@ public class NetworkGameManager : MonoBehaviour
         if (!chosenModel.TryGetValue(clientId, out int model))
             model = clientId == NetworkManager.ServerClientId ? PlayerProfile.Model : 0;
 
-        // Spirale (angle d'or) : jusqu'à 30 joueurs bien espacés, tournés vers le centre
+        // Rangs de trois en travers du trottoir, du milieu vers les côtés, tournés vers l'entrée
         int i = spawnCount++ % MaxPlayers;
-        float angle = i * 2.39996f;
-        Vector3 pos = new Vector3(Mathf.Sin(angle), 0f, Mathf.Cos(angle)) * (spawnSpacing * Mathf.Sqrt(i + 1));
-        Quaternion rot = Quaternion.LookRotation(-pos.normalized);
+        int column = i / 3, side = column % 2 == 0 ? 1 : -1;
+        Vector3 pos = spawnCenter + new Vector3((column + 1) / 2 * side, 0f, i % 3 - 1) * spawnSpacing;
+        Quaternion rot = Quaternion.identity;
 
         GameObject prefab = playerPrefabs[Mathf.Clamp(model, 0, playerPrefabs.Length - 1)];
         GameObject player = Instantiate(prefab, pos, rot);

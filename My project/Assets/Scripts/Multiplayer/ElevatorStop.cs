@@ -2,9 +2,8 @@ using System.Collections.Generic;
 using UnityEngine;
 
 // Porte d'ascenseur d'un étage (placée par CampusMapBuilder, sur la face du mur, tournée vers le couloir).
-// Devant la porte, F emmène à l'étage suivant et les chiffres (number de chaque étage) à un étage précis :
-// le joueur réapparaît devant la porte de l'ascenseur de cet étage (NetworkPlayer). Les portes s'ouvrent quand
-// le joueur local approche (effet local, pas synchronisé).
+// Les portes s'ouvrent quand le joueur local approche (effet local, pas synchronisé). En entrant dans la cabine, le choix de
+// l'étage s'affiche (GameHud) : un clic ou un chiffre (number de chaque étage) emmène dans la cabine de cet étage (NetworkPlayer).
 public class ElevatorStop : MonoBehaviour
 {
     [Tooltip("Étage dans la scène (FloorLevel.level)")]
@@ -13,12 +12,14 @@ public class ElevatorStop : MonoBehaviour
     public int number;
     [Tooltip("Nom affiché (RDC, Étage 1…)")]
     public string label;
+    [Tooltip("Ce qu'on trouve à cet étage, affiché sous son nom")]
+    public string description;
     [Tooltip("Les deux battants (gauche puis droite), qui coulissent sur le côté")]
     public Transform[] leaves;
     public float leafWidth = 0.8f;
 
-    // Distance (horizontale) depuis la porte pour appeler l'ascenseur
-    public const float Reach = 1.8f;
+    // Distance (horizontale) depuis la porte à laquelle elle s'ouvre (couvre aussi la cabine)
+    public const float Reach = 2.4f;
     const float OpenSpeed = 1.6f;
 
     static readonly List<ElevatorStop> all = new List<ElevatorStop>();
@@ -27,8 +28,8 @@ public class ElevatorStop : MonoBehaviour
     Vector3[] closedPositions;
     float open;
 
-    // Point d'arrivée, devant la porte, et orientation (dos à l'ascenseur)
-    public Vector3 ArrivalPoint => transform.position + transform.forward * 1.1f;
+    // Point d'arrivée, au milieu de la cabine, et orientation (face à la porte)
+    public Vector3 ArrivalPoint => transform.position - transform.forward * 1.1f;
     public Quaternion ArrivalRotation => Quaternion.LookRotation(transform.forward);
 
     void Awake()
@@ -52,22 +53,25 @@ public class ElevatorStop : MonoBehaviour
         return Mathf.Abs(d.y) < 1.2f && new Vector2(d.x, d.z).magnitude < Reach;
     }
 
+    // Dans la cabine : derrière la porte (le mur fait 0,2 m), entre les parois
+    public bool Contains(Vector3 position)
+    {
+        Vector3 p = transform.InverseTransformPoint(position);
+        return Mathf.Abs(p.y) < 1.2f && Mathf.Abs(p.x) < 1f && p.z < -0.4f && p.z > -2.1f;
+    }
+
+    public static ElevatorStop Inside(Vector3 position)
+    {
+        foreach (ElevatorStop s in all)
+            if (s.Contains(position)) return s;
+        return null;
+    }
+
     public static ElevatorStop Nearest(Vector3 position)
     {
         foreach (ElevatorStop s in all)
             if (s.InReach(position)) return s;
         return null;
-    }
-
-    // Étage suivant en montant, puis retour au rez-de-chaussée depuis le dernier
-    public ElevatorStop Next
-    {
-        get
-        {
-            foreach (ElevatorStop s in all)
-                if (s.level > level) return s;
-            return all.Count > 0 && all[0] != this ? all[0] : null;
-        }
     }
 
     void Update()

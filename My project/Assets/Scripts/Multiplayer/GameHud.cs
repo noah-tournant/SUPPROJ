@@ -25,9 +25,11 @@ public class GameHud : MonoBehaviour
     GameObject promptKey;
     GameObject pauseMenu, playerList;
     GameObject elevatorPanel;
-    Text elevatorTitle;
+    Text elevatorTitle, elevatorStatus, elevatorNumber;
+    Image elevatorFade;
     RectTransform elevatorButtons;
-    ElevatorStop elevatorHere;
+    ElevatorStop elevatorHere, elevatorDismissed; // dismissed : panneau fermé par le joueur, qui est resté dans la cabine
+    bool travelling;
     Text playerListTitle;
     RectTransform playerListGrid, tagsRoot;
 
@@ -120,11 +122,11 @@ public class GameHud : MonoBehaviour
         {
             SyncedDoor door = local.NearbyDoor();
             SyncedDoor lockedDoor = SyncedDoor.Nearest(local.transform.position, local.doorReach);
-            ElevatorStop elevator = local.NearbyElevator();
+            ElevatorStop elevator = local.CurrentElevator();
             if (ElevatorOpen)
                 text = null;
-            else if (elevator != null && elevator.Next != null)
-                text = "Prendre l'ascenseur  ·  " + elevator.label;
+            else if (elevator != null)
+                text = travelling ? null : "Choisir l'étage  ·  " + elevator.label;
             else if (door != null)
                 text = $"{(door.IsOpen ? "Fermer" : "Ouvrir")} la porte  ·  {door.label}";
             else if (local.NearbySeat() != null)
@@ -132,6 +134,11 @@ public class GameHud : MonoBehaviour
             else if (lockedDoor != null && !lockedDoor.IsOpen)
             {
                 text = $"{lockedDoor.label}  ·  porte fermée, seul l'organisateur peut l'ouvrir";
+                key = false;
+            }
+            else if (ElevatorStop.Nearest(local.transform.position) != null)
+            {
+                text = "Ascenseur  ·  entre dans la cabine pour choisir l'étage";
                 key = false;
             }
         }
@@ -495,66 +502,150 @@ public class GameHud : MonoBehaviour
 
     // ---------- Ascenseur ----------
 
+    // Panneau de cabine : afficheur de l'étage, puis un bouton par étage, du plus haut au plus bas comme dans un vrai ascenseur
     void BuildElevatorPanel(Transform canvas)
     {
-        Image panel = MenuStyle.Box("Elevator", canvas, new Color(0.08f, 0.1f, 0.18f, 0.96f));
-        MenuStyle.Place(panel, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(420f, 0f));
-        MenuStyle.Column(panel, 12f, new RectOffset(36, 36, 28, 32));
-        panel.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+        elevatorPanel = MenuStyle.Stretch(MenuStyle.Rect("Elevator", canvas)).gameObject;
+        Image dim = elevatorPanel.AddComponent<Image>();
+        dim.color = new Color(0.01f, 0.02f, 0.05f, 0.45f);
 
-        MenuStyle.Label("Title", panel.transform, "ASCENSEUR", 40, MenuStyle.Text, TextAnchor.MiddleLeft, FontStyle.Bold);
-        elevatorTitle = MenuStyle.Label("Here", panel.transform, "", 20, MenuStyle.TextDim);
+        Image frame = MenuStyle.Box("Frame", elevatorPanel.transform, new Color32(0x5A, 0x66, 0x7C, 0xFF));
+        MenuStyle.Place(frame, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(560f, 0f));
+        MenuStyle.Column(frame, 0f, new RectOffset(3, 3, 3, 3));
+        frame.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+        Image panel = MenuStyle.Box("Panel", frame.transform, new Color32(0x12, 0x18, 0x2A, 0xFF));
+        MenuStyle.Column(panel, 14f, new RectOffset(28, 28, 28, 24));
+
+        // Afficheur
+        Image screen = MenuStyle.Box("Display", panel.transform, new Color32(0x04, 0x07, 0x0E, 0xFF));
+        MenuStyle.Size(screen, 128f);
+        elevatorNumber = MenuStyle.Label("Number", screen.transform, "", 92, MenuStyle.Secondary, TextAnchor.MiddleCenter, FontStyle.Bold);
+        MenuStyle.Place(elevatorNumber, new Vector2(0f, 0.5f), new Vector2(18f, 0f), new Vector2(110f, 110f));
+        MenuStyle.Place(MenuStyle.Box("Line", screen.transform, new Color(1f, 1f, 1f, 0.12f), MenuStyle.RoundedSmall),
+            new Vector2(0f, 0.5f), new Vector2(140f, 0f), new Vector2(2f, 80f));
+        elevatorStatus = MenuStyle.Label("Status", screen.transform, "", 18, MenuStyle.TextDim, TextAnchor.LowerLeft, FontStyle.Bold);
+        MenuStyle.Place(elevatorStatus, new Vector2(0f, 0.5f), new Vector2(166f, 24f), new Vector2(320f, 30f));
+        elevatorTitle = MenuStyle.Label("Floor", screen.transform, "", 34, MenuStyle.Text, TextAnchor.UpperLeft, FontStyle.Bold);
+        MenuStyle.Place(elevatorTitle, new Vector2(0f, 0.5f), new Vector2(166f, -16f), new Vector2(320f, 42f));
+
         elevatorButtons = MenuStyle.Rect("Floors", panel.transform);
         MenuStyle.Column(elevatorButtons, 10f);
 
-        Button close = MenuStyle.Button("Close", panel.transform, "ANNULER", 20,
-            new Color(1f, 1f, 1f, 0.08f), new Color(1f, 1f, 1f, 0.16f), MenuStyle.Text, CloseElevator);
-        MenuStyle.Size(close, 50f);
+        MenuStyle.Size(MenuStyle.Label("Hint", panel.transform, "Clique sur un étage ou tape son chiffre  ·  Échap pour sortir", 17,
+            MenuStyle.TextDim, TextAnchor.MiddleCenter), 28f);
 
-        elevatorPanel = panel.gameObject;
+        // Fondu au noir pendant le trajet
+        elevatorFade = MenuStyle.Stretch(MenuStyle.Rect("Fade", canvas)).gameObject.AddComponent<Image>();
+        elevatorFade.color = Color.clear;
+        elevatorFade.raycastTarget = false;
         elevatorPanel.SetActive(false);
     }
 
-    // F devant un ascenseur : ouvre le choix de l'étage ; s'éloigner, Échap ou F le referme
+    void FloorButton(ElevatorStop stop, bool here)
+    {
+        Color color = here ? new Color(1f, 1f, 1f, 0.05f) : new Color32(0x22, 0x2C, 0x48, 0xFF);
+        Button button = MenuStyle.Button("Floor " + stop.number, elevatorButtons, "", 26, color, MenuStyle.AccentHover, Color.white, () => GoTo(stop));
+        MenuStyle.Size(button, 84f);
+        var colors = button.colors;
+        colors.disabledColor = color;
+        button.colors = colors;
+        button.interactable = !here;
+
+        Image badge = MenuStyle.Box("Badge", button.transform, here ? MenuStyle.Secondary : MenuStyle.Accent);
+        badge.raycastTarget = false;
+        MenuStyle.Place(badge, new Vector2(0f, 0.5f), new Vector2(14f, 0f), new Vector2(56f, 56f));
+        Text number = MenuStyle.Label("Number", badge.transform, stop.number.ToString(), 32,
+            here ? (Color)new Color32(0x08, 0x1A, 0x22, 0xFF) : Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
+        MenuStyle.Stretch(number.rectTransform);
+
+        Text title = MenuStyle.Label("Name", button.transform, stop.number == 0 ? "Rez-de-chaussée" : stop.label, 25, MenuStyle.Text, TextAnchor.LowerLeft, FontStyle.Bold);
+        MenuStyle.Place(title, new Vector2(0f, 0.5f), new Vector2(88f, 15f), new Vector2(270f, 34f));
+        Text description = MenuStyle.Label("Description", button.transform, stop.description, 17, MenuStyle.TextDim, TextAnchor.UpperLeft);
+        MenuStyle.Place(description, new Vector2(0f, 0.5f), new Vector2(88f, -15f), new Vector2(390f, 26f));
+        if (!here) return;
+        Text tag = MenuStyle.Label("Here", button.transform, "TU ES ICI", 15, MenuStyle.Secondary, TextAnchor.MiddleRight, FontStyle.Bold);
+        MenuStyle.Place(tag, new Vector2(1f, 0.5f), new Vector2(-18f, 15f), new Vector2(110f, 30f));
+    }
+
+    // Le panneau s'ouvre en entrant dans la cabine. Échap ou F le ferme ; il ne se rouvre alors qu'avec F, ou en rentrant à nouveau
     void UpdateElevator()
     {
+        if (travelling) return;
         NetworkPlayer local = NetworkPlayer.Local;
-        ElevatorStop near = local != null && local.SeatIndex.Value < 0 ? local.NearbyElevator() : null;
+        ElevatorStop inside = local != null && local.SeatIndex.Value < 0 ? local.CurrentElevator() : null;
+        if (inside == null) elevatorDismissed = null;
+        bool pressed = Input.GetKeyDown(KeyCode.F) && !GameChat.IsTyping;
         if (ElevatorOpen)
         {
-            if (near != elevatorHere || MenuOpen) CloseElevator();
-            else if (Input.GetKeyDown(KeyCode.F) && !GameChat.IsTyping) CloseElevator();
+            if (inside != elevatorHere || MenuOpen || pressed) CloseElevator();
+            else
+                foreach (ElevatorStop stop in ElevatorStop.All)
+                    if (stop != elevatorHere && (Input.GetKeyDown(KeyCode.Alpha0 + stop.number) || Input.GetKeyDown(KeyCode.Keypad0 + stop.number)))
+                    {
+                        GoTo(stop);
+                        break;
+                    }
             return;
         }
-        if (near != null && near.Next != null && !MenuOpen && !GameChat.IsTyping && Input.GetKeyDown(KeyCode.F))
-            OpenElevator(near);
+        if (inside != null && ElevatorStop.All.Count > 1 && !MenuOpen && !GameChat.IsTyping && (inside != elevatorDismissed || pressed))
+            OpenElevator(inside);
     }
 
     void OpenElevator(ElevatorStop here)
     {
         elevatorHere = here;
-        elevatorTitle.text = "Tu es à : " + here.label;
+        ShowFloor(here, "TU ES ICI");
         foreach (Transform child in elevatorButtons) Destroy(child.gameObject);
-        foreach (ElevatorStop stop in ElevatorStop.All)
-        {
-            if (stop == here) continue;
-            ElevatorStop destination = stop;
-            Button b = MenuStyle.Button("Floor", elevatorButtons, $"{stop.label.ToUpperInvariant()}   ({stop.number})", 26,
-                MenuStyle.Accent, MenuStyle.AccentHover, Color.white, () => GoTo(destination));
-            MenuStyle.Size(b, 64f);
-        }
+        for (int i = ElevatorStop.All.Count - 1; i >= 0; i--)
+            FloorButton(ElevatorStop.All[i], ElevatorStop.All[i] == here);
         ElevatorOpen = true;
         elevatorPanel.SetActive(true);
     }
 
+    void ShowFloor(ElevatorStop stop, string status)
+    {
+        elevatorNumber.text = stop.number.ToString();
+        elevatorStatus.text = status;
+        elevatorTitle.text = stop.number == 0 ? "Rez-de-chaussée" : stop.label;
+    }
+
     void GoTo(ElevatorStop destination)
     {
-        CloseElevator();
+        if (!travelling && ElevatorOpen) StartCoroutine(Travel(destination));
+    }
+
+    // Trajet : l'afficheur change d'étage, fondu au noir, arrivée dans la cabine de l'autre étage
+    System.Collections.IEnumerator Travel(ElevatorStop destination)
+    {
+        travelling = true;
+        ShowFloor(destination, destination.level > elevatorHere.level ? "MONTÉE" : "DESCENTE");
+        foreach (Button b in elevatorButtons.GetComponentsInChildren<Button>()) b.enabled = false;
+        yield return new WaitForSecondsRealtime(0.45f);
+        yield return Fade(0f, 1f, 0.3f);
+        elevatorPanel.SetActive(false);
+        elevatorDismissed = destination; // le panneau ne se rouvre pas à l'arrivée
         if (NetworkPlayer.Local != null) NetworkPlayer.Local.TakeElevator(destination);
+        yield return new WaitForSecondsRealtime(0.25f);
+        ElevatorOpen = false;
+        elevatorHere = null;
+        yield return Fade(1f, 0f, 0.35f);
+        travelling = false;
+    }
+
+    System.Collections.IEnumerator Fade(float from, float to, float duration)
+    {
+        for (float t = 0f; t < duration; t += Time.unscaledDeltaTime)
+        {
+            elevatorFade.color = new Color(0f, 0f, 0f, Mathf.Lerp(from, to, t / duration));
+            yield return null;
+        }
+        elevatorFade.color = new Color(0f, 0f, 0f, to);
     }
 
     void CloseElevator()
     {
+        if (travelling) return;
+        elevatorDismissed = elevatorHere;
         ElevatorOpen = false;
         elevatorHere = null;
         if (elevatorPanel != null) elevatorPanel.SetActive(false);

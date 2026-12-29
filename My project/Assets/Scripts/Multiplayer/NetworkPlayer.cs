@@ -162,18 +162,9 @@ public class NetworkPlayer : NetworkBehaviour
         bool wavePressed = !typing && (Input.GetKeyDown(KeyCode.E) || Input.GetKeyDown(KeyCode.Space));
         if (wavePressed && currentSpeed < 0.1f) networkAnimator.SetTrigger(WaveId);
 
-        // Devant un ascenseur : F ouvre le choix de l'étage à la souris (GameHud), un chiffre y va directement
-        ElevatorStop elevator = typing ? null : NearbyElevator();
-        if (elevator != null)
-        {
-            foreach (ElevatorStop stop in ElevatorStop.All)
-                if (stop != elevator && (Input.GetKeyDown(KeyCode.Alpha0 + stop.number) || Input.GetKeyDown(KeyCode.Keypad0 + stop.number)))
-                {
-                    TakeElevator(stop);
-                    return;
-                }
-            if (Input.GetKeyDown(KeyCode.F)) return; // F est pour l'ascenseur, pas pour une porte ou une chaise
-        }
+        // Dans l'ascenseur, choix de l'étage fermé : F le rouvre (GameHud), pas une porte ou une chaise
+        ElevatorStop elevator = typing ? null : CurrentElevator();
+        if (elevator != null && Input.GetKeyDown(KeyCode.F)) return;
 
         // F : la porte la plus proche (admin), sinon la chaise libre la plus proche
         if (!typing && Input.GetKeyDown(KeyCode.F))
@@ -191,11 +182,12 @@ public class NetworkPlayer : NetworkBehaviour
 
     public Seat NearbySeat() => Seat.NearestFree(transform.position, seatReach, this);
 
-    public ElevatorStop NearbyElevator() => ElevatorStop.Nearest(transform.position);
+    // Ascenseur dans lequel on se trouve
+    public ElevatorStop CurrentElevator() => ElevatorStop.Inside(transform.position);
 
     // ---------- Ascenseur ----------
 
-    // On réapparaît devant la porte de l'ascenseur de l'étage choisi (téléportation : pas d'interpolation chez les autres)
+    // On réapparaît dans la cabine de l'étage choisi, face à la porte (téléportation : pas d'interpolation chez les autres)
     public void TakeElevator(ElevatorStop destination)
     {
         currentSpeed = 0f;

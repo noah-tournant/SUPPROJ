@@ -20,12 +20,14 @@ public static partial class CampusMapBuilder
 {
     const float F4Y = 2f * Floor1Y;     // juste au-dessus de l'étage 1 (les étages 2 et 3 ne sont pas encore faits)
     const int F4Level = 2;              // numéro d'étage dans la scène (FloorLevel)
-    const float F4WestX = -14f, F4EastX = 26f, F4BalconyX = 36f, F4NorthZ = 74f, F4SouthZ = StairsZ0;
-    const float F4ToiletsZ0 = 47.5f, F4ToiletsZ1 = 53f, F4ToiletsX1 = 13f;
+    // Décalage nord-sud de l'étage : le plan ci-dessus est coté avec une cage d'escalier à z = 32, l'étage la suit
+    const float F4Z = StairsZ0 - 32f;
+    const float F4WestX = -14f, F4EastX = 26f, F4BalconyX = 36f, F4NorthZ = F4Z + 74f, F4SouthZ = StairsZ0;
+    const float F4ToiletsZ0 = F4Z + 47.5f, F4ToiletsZ1 = F4Z + 53f, F4ToiletsX1 = 13f;
     const float F4ElevatorX0 = -1.5f, F4ElevatorX1 = 3.5f;
-    const float F4PauseX1 = 3f, F4PauseZ1 = 64f;           // salle de pause : x [F4WestX, F4PauseX1], z [F4ToiletsZ1, F4PauseZ1]
+    const float F4PauseX1 = 3f, F4PauseZ1 = F4Z + 64f;           // salle de pause : x [F4WestX, F4PauseX1], z [F4ToiletsZ1, F4PauseZ1]
     const float F4BigPauseX1 = 16f;                        // grande salle de pause : z [F4PauseZ1, F4NorthZ], ouverte au sud et à l'est
-    const float F4BalconyDoorZ1 = 43.4f, F4BalconyDoorZ2 = 54f;
+    const float F4BalconyDoorZ1 = F4Z + 43.4f, F4BalconyDoorZ2 = F4Z + 54f;
 
     public static void BuildFloor4()
     {
@@ -37,10 +39,10 @@ public static partial class CampusMapBuilder
         F4Stairs();
         ToiletRoom("WC Ouest", F4WestX, F4ElevatorX0, F4ToiletsZ0, F4ToiletsZ1, F4ElevatorX0 - 2f, F4WestX, 1f);
         ToiletRoom("WC Est", F4ElevatorX1, F4ToiletsX1, F4ToiletsZ0, F4ToiletsZ1, F4ElevatorX1 + 2f, F4ToiletsX1, -1f);
-        Elevator(F4ElevatorX0, F4ElevatorX1, F4ToiletsZ0, F4ToiletsZ1, F4Level, 4, "Étage 4");
+        Elevator(F4ElevatorX0, F4ElevatorX1, F4ToiletsZ0, F4ToiletsZ1, F4Level, 4, "Étage 4", "Salles de pause, babyfoot et balcon");
         F4BreakRoom();
         F4BigBreakRoom();
-        Babyfoot(new Vector3(11f, 0f, 60.5f));
+        Babyfoot(new Vector3(11f, 0f, F4Z + 60.5f));
         F4Plants();
         F4Ceiling();
 
@@ -58,10 +60,9 @@ public static partial class CampusMapBuilder
     static void F4Shell()
     {
         // Sol : partie nord sur toute la largeur, partie sud à l'est de la cage d'escalier (pas de sol au-dessus de la cage)
-        Block("Floor", new Vector3((F4WestX + F4EastX) / 2f, -0.04f, (StairsZ1 + F4NorthZ) / 2f),
-            new Vector3(F4EastX - F4WestX, 0.1f, F4NorthZ - StairsZ1), hallFloor);
-        Block("Floor", new Vector3((StairsX1 + F4EastX) / 2f, -0.04f, (F4SouthZ + StairsZ1) / 2f),
-            new Vector3(F4EastX - StairsX1, 0.1f, StairsZ1 - F4SouthZ), hallFloor);
+        FloorSlab("Floor", F4WestX, F4EastX, StairsZ1, F4NorthZ, -0.04f, hallFloor);
+        FloorSlab("Floor", StairsX1, F4EastX, F4SouthZ, StairsZ1, -0.04f, hallFloor);
+        FloorSlab("Balcony Floor", F4EastX, F4BalconyX, F4SouthZ, F4NorthZ, -0.04f, sidewalk);
 
         WallAlongZ("Wall West", F4WestX, StairsZ1, F4NorthZ);
         WallAlongX("Wall North", F4NorthZ, F4WestX, F4EastX);
@@ -72,7 +73,7 @@ public static partial class CampusMapBuilder
         WallAlongZ("Wall Toilets E", F4ToiletsX1, F4ToiletsZ0, F4ToiletsZ1);
 
         // Salle de pause : large ouverture à l'est, mur nord le long de la grande salle de pause
-        const float pauseOpeningZ = 59f, pauseOpeningWidth = 3f;
+        const float pauseOpeningZ = F4Z + 59f, pauseOpeningWidth = 3f;
         WallAlongZ("Wall Pause E", F4PauseX1, F4ToiletsZ1, F4PauseZ1, Opening(pauseOpeningZ, pauseOpeningWidth));
         WallAlongX("Wall Pause N", F4PauseZ1, F4WestX, F4PauseX1);
 
@@ -98,19 +99,20 @@ public static partial class CampusMapBuilder
         foreach (float z in windows)
         {
             Block("Window Sill", new Vector3(F4EastX, WindowSill / 2f, z), new Vector3(WallThickness, WindowSill, WindowWidth), wall);
-            Block("Window Frame", new Vector3(F4EastX, WindowSill + 0.02f, z), new Vector3(WallThickness + 0.06f, 0.04f, WindowWidth), monitor);
+            WallFoot(new Vector3(F4EastX, 0f, z), new Vector3(WallThickness, WindowSill, WindowWidth));
+            Model("WindowFrame", new Vector3(F4EastX, 0f, z), 90f, "Building");
             Block("Window Glass", new Vector3(F4EastX, (WindowSill + WindowTop) / 2f, z), new Vector3(0.03f, WindowTop - WindowSill, WindowWidth), glass);
         }
         foreach (float z in new[] { F4BalconyDoorZ1, F4BalconyDoorZ2 })
-            Sign("BALCON", new Vector3(F4EastX - WallThickness / 2f - 0.02f, (doorHeight + WallHeight) / 2f, z), 0.16f, MenuStyle.Text * 0.95f, 90f);
+        {
+            Model("FrenchWindowFrame", new Vector3(F4EastX, 0f, z), 90f, "Building");
+            Sign("BALCON", new Vector3(F4EastX - WallThickness / 2f - 0.02f, (doorHeight + WallHeight) / 2f, z), 0.16f, WallText, 90f);
+        }
     }
 
     // Balcon : dalle extérieure, garde-corps vitré sur les trois côtés ouverts, bancs et plantes
     static void F4Balcony()
     {
-        Block("Balcony Floor", new Vector3((F4EastX + F4BalconyX) / 2f, -0.04f, (F4SouthZ + F4NorthZ) / 2f),
-            new Vector3(F4BalconyX - F4EastX, 0.1f, F4NorthZ - F4SouthZ), sidewalk);
-
         const float railHeight = 1.05f;
         void Railing(Vector3 a, Vector3 b)
         {
@@ -119,19 +121,17 @@ public static partial class CampusMapBuilder
             float length = alongX ? Mathf.Abs(b.x - a.x) : Mathf.Abs(b.z - a.z);
             Vector3 Size(float thickness, float height) => alongX ? new Vector3(length, height, thickness) : new Vector3(thickness, height, length);
             Block("Balcony Glass", mid + Vector3.up * railHeight / 2f, Size(0.03f, railHeight), glass, "Balcony");
-            Block("Balcony Rail", mid + Vector3.up * railHeight, Size(0.08f, 0.05f), metal, "Balcony");
+            int modules = Mathf.Max(1, Mathf.RoundToInt(length / 2f)); // modèle de 2 m
+            for (int i = 0; i < modules; i++)
+                Model("BalconyRail", Vector3.Lerp(a, b, (i + 0.5f) / modules), alongX ? 0f : 90f, "Balcony", false, new Vector3(length / modules / 2f, 1f, 1f));
         }
         Railing(new Vector3(F4BalconyX, 0f, F4SouthZ), new Vector3(F4BalconyX, 0f, F4NorthZ));
         Railing(new Vector3(F4EastX, 0f, F4SouthZ), new Vector3(F4BalconyX, 0f, F4SouthZ));
         Railing(new Vector3(F4EastX, 0f, F4NorthZ), new Vector3(F4BalconyX, 0f, F4NorthZ));
 
-        // Bancs le long du garde-corps
-        foreach (float z in new[] { 40f, 50f, 60f, 68f })
-        {
-            Block("Bench", new Vector3(F4BalconyX - 0.6f, 0.42f, z), new Vector3(0.5f, 0.06f, 2.2f), wood, "Balcony");
-            foreach (float dz in new[] { -0.9f, 0.9f })
-                Block("Bench Leg", new Vector3(F4BalconyX - 0.6f, 0.2f, z + dz), new Vector3(0.4f, 0.4f, 0.08f), metal, "Balcony");
-        }
+        // Bancs et jardinières le long du garde-corps
+        foreach (float z in new[] { 40f, 50f, 60f, 68f }) Prop("BenchPark", new Vector3(F4BalconyX - 0.6f, 0f, F4Z + z), 0f, "Balcony");
+        foreach (float z in new[] { 45f, 55f, 64f }) Prop("PlanterBox", new Vector3(F4BalconyX - 0.5f, 0f, F4Z + z), 90f, "Balcony");
     }
 
     // Palier d'arrivée de l'escalier (tronçon depuis l'étage 1), cage fermée, sortie vers l'est sur le palier du haut
@@ -145,20 +145,23 @@ public static partial class CampusMapBuilder
         WallAlongX("Wall Stairs N", StairsZ1, F4WestX, StairsX1); // et mur sud du bâtiment à l'ouest de la cage
         WallAlongZ("Wall Stairs E", StairsX1, StairsZ0, StairsZ1, ((exitZ0 + exitZ1) / 2f, exitZ1 - exitZ0, doorHeight));
         Sign("ESCALIER", new Vector3(StairsX1 + WallThickness / 2f + 0.02f, (doorHeight + WallHeight) / 2f, (exitZ0 + exitZ1) / 2f),
-            0.2f, MenuStyle.Text * 0.95f, -90f);
+            0.2f, WallText, -90f);
 
         // Dernier étage : garde-corps entre le palier d'arrivée (est) et le vide au-dessus de la volée qui monte (ouest)
         const float railHeight = 1f;
         float railZ0 = StairsZ0 + WallThickness / 2f;
-        Block("Stairs Railing", new Vector3(StairsMidX, railHeight / 2f, (railZ0 + StairsMidLandingZ0) / 2f),
-            new Vector3(0.06f, railHeight, StairsMidLandingZ0 - railZ0), metal, "Stairs");
+        float railLength = StairsMidLandingZ0 - railZ0;
+        const int modules = 6; // modèle de 1 m
+        for (int i = 0; i < modules; i++)
+            Model("GuardRail", new Vector3(StairsMidX, 0f, railZ0 + railLength * (i + 0.5f) / modules), 0f, "Stairs", false, new Vector3(1f, 1f, railLength / modules));
+        Solid("Stairs Railing", new Vector3(StairsMidX, railHeight / 2f, railZ0 + railLength / 2f), new Vector3(0.06f, railHeight, railLength), "Stairs");
     }
 
     // Salle de pause : tables rondes, tables collées le long du mur ouest, canapé le long du mur nord
     static void F4BreakRoom()
     {
         float centerX = (F4WestX + F4PauseX1) / 2f, centerZ = (F4ToiletsZ1 + F4PauseZ1) / 2f;
-        Sign("SALLE DE PAUSE", new Vector3(centerX, 2f, F4PauseZ1 - WallThickness / 2f - 0.02f), 0.24f, MenuStyle.Text * 0.95f);
+        Sign("SALLE DE PAUSE", new Vector3(centerX, 2f, F4PauseZ1 - WallThickness / 2f - 0.02f), 0.24f, WallText);
         RoundTable(new Vector3(centerX - 2.5f, 0f, centerZ), 1.6f);
         RoundTable(new Vector3(centerX + 3f, 0f, centerZ - 1f), 1.6f);
 
@@ -167,18 +170,30 @@ public static partial class CampusMapBuilder
         foreach (float z in Glued(F4ToiletsZ1 + 1f, F4PauseZ1 - 1f, tableLength))
             RectTable(new Vector3(wallX, 0f, z), tableDepth, tableLength);
 
-        // Canapé contre le mur nord : assise + dossier
-        float sofaZ = F4PauseZ1 - WallThickness / 2f - 0.45f;
+        CoffeeMachine(new Vector3(wallX, 0.75f, centerZ + 2f));
+
+        // Canapé contre le mur nord, entre deux affiches
         const float sofaLength = 4.4f;
-        Block("Sofa", new Vector3(centerX, 0.22f, sofaZ), new Vector3(sofaLength, 0.44f, 0.9f), fabric, "Break Room");
-        Block("Sofa Back", new Vector3(centerX, 0.6f, sofaZ + 0.35f), new Vector3(sofaLength, 0.6f, 0.2f), fabric, "Break Room");
+        const float northWall = F4PauseZ1 - WallThickness / 2f, southWall = F4ToiletsZ1 + WallThickness / 2f;
+        Model("Sofa", new Vector3(centerX, 0f, northWall), 0f, "Break Room", true);
+        Solid("Sofa", new Vector3(centerX, 0.22f, northWall - 0.45f), new Vector3(sofaLength, 0.44f, 0.9f), "Break Room");
+        Solid("Sofa Back", new Vector3(centerX, 0.6f, northWall - 0.1f), new Vector3(sofaLength, 0.6f, 0.2f), "Break Room");
+        WallItem("Poster1", centerX - 3.6f, northWall, 0f);
+        WallItem("Poster3", centerX + 3.6f, northWall, 0f);
+
+        // Mur des toilettes : affichage, tri et fontaine à eau
+        WallItem("NoticeBoard", centerX, southWall, 180f);
+        WallItem("Poster4", centerX - 2.5f, southWall, 180f);
+        WallItem("WallClock", centerX, southWall, 180f);
+        Prop("RecyclingBins", new Vector3(centerX + 5f, 0f, southWall), 180f, "Break Room");
+        Prop("WaterCooler", new Vector3(centerX + 6.3f, 0f, southWall), 180f, "Break Room");
     }
 
     // Grande salle de pause : frigos et 4 tables à micro-ondes contre le mur nord, tables hautes rectangulaires avec tabourets
     static void F4BigBreakRoom()
     {
         float wallZ = F4NorthZ - WallThickness / 2f;
-        Sign("GRANDE SALLE DE PAUSE", new Vector3((F4WestX + F4BigPauseX1) / 2f, 2.3f, wallZ - 0.02f), 0.24f, MenuStyle.Text * 0.95f);
+        Sign("GRANDE SALLE DE PAUSE", new Vector3((F4WestX + F4BigPauseX1) / 2f, 2.3f, wallZ - 0.02f), 0.24f, WallText);
 
         const float fridgeWidth = 0.85f, tableLength = 1.8f, tableDepth = 0.9f;
         foreach (float x in Glued(F4WestX + 0.5f, F4WestX + 0.5f + 4f * fridgeWidth, fridgeWidth))
@@ -192,62 +207,42 @@ public static partial class CampusMapBuilder
             Microwave(new Vector3(x, 0.75f, tablesZ + 0.1f));
         }
 
+        // Distributeurs, tri et affiches à la suite
+        float afterTables = tablesX0 + microwaves * tableLength;
+        Prop("VendingMachine", new Vector3(afterTables + 1f, 0f, wallZ), 0f, "Break Room");
+        Prop("VendingMachine", new Vector3(afterTables + 2.05f, 0f, wallZ), 0f, "Break Room");
+        Prop("RecyclingBins", new Vector3(afterTables + 3.6f, 0f, wallZ), 0f, "Break Room");
+        string[] posters = { "Poster2", "NoticeBoard", "Poster1", "Poster4" };
+        for (int i = 0; i < posters.Length; i++) WallItem(posters[i], afterTables + 8f + i * 3f, wallZ, 0f);
+        WallItem("Poster3", F4ToiletsX1 + WallThickness / 2f, F4Z + 49f, -90f);
+        WallItem("Extinguisher", F4ToiletsX1 + WallThickness / 2f, F4Z + 51f, -90f);
+
         // Tables hautes (mange-debout) en deux rangées
         foreach (float z in new[] { 67f, 70f })
         foreach (float x in Spread(F4WestX + 2.5f, F4EastX - 3f, 4f))
-            HighTable(new Vector3(x, 0f, z));
+            HighTable(new Vector3(x, 0f, F4Z + z));
     }
 
     // Table haute rectangulaire (1,05 m, long côté le long de X) et deux tabourets hauts de chaque long côté
     static void HighTable(Vector3 position)
     {
-        const float height = 1.05f, top = 0.05f, length = 1.8f, depth = 0.8f, leg = 0.06f;
-        Block("High Table", position + Vector3.up * (height - top / 2f), new Vector3(length, top, depth), wood, "Break Room");
-        foreach (float sx in new[] { -1f, 1f })
-        foreach (float sz in new[] { -1f, 1f })
-            Block("High Table Leg", position + new Vector3(sx * (length / 2f - leg), (height - top) / 2f, sz * (depth / 2f - leg)),
-                new Vector3(leg, height - top, leg), monitor, "Break Room");
+        const float height = 1.05f, length = 1.8f, depth = 0.8f;
+        Model("HighTable", position, 0f, "Break Room", true);
+        Solid("High Table", position + Vector3.up * height / 2f, new Vector3(length, height, depth), "Break Room");
         foreach (float sx in new[] { -0.45f, 0.45f })
         foreach (float sz in new[] { -1f, 1f })
         {
             Vector3 p = position + new Vector3(sx, 0f, sz * (depth / 2f + 0.35f));
-            Part("Stool Seat", PrimitiveType.Cylinder, p + Vector3.up * 0.74f, Quaternion.identity, new Vector3(0.38f, 0.03f, 0.38f), fabric, Group("Break Room"));
-            Block("Stool Leg", p + Vector3.up * 0.36f, new Vector3(0.05f, 0.72f, 0.05f), metal, "Break Room");
+            Model("Stool", p, 0f, "Break Room", true);
+            Solid("Stool", p + Vector3.up * 0.38f, new Vector3(0.05f, 0.76f, 0.05f), "Break Room");
         }
     }
 
-    // Babyfoot (long côté le long de Z) : caisse, terrain, barres avec poignées et joueurs
+    // Babyfoot (long côté le long de Z)
     static void Babyfoot(Vector3 position)
     {
-        const string g = "Break Room";
-        const float length = 1.4f, width = 0.75f, top = 0.92f, boxHeight = 0.22f;
-        Block("Babyfoot", position + Vector3.up * (top - boxHeight / 2f), new Vector3(width, boxHeight, length), wood, g);
-        Block("Babyfoot Field", position + Vector3.up * (top - boxHeight + 0.07f), new Vector3(width - 0.06f, 0.01f, length - 0.06f), leaves, g);
-        foreach (float sx in new[] { -1f, 1f })
-        foreach (float sz in new[] { -1f, 1f })
-            Block("Babyfoot Leg", position + new Vector3(sx * (width / 2f - 0.06f), (top - boxHeight) / 2f, sz * (length / 2f - 0.06f)),
-                new Vector3(0.08f, top - boxHeight, 0.08f), monitor, g);
-
-        Transform group = Group(g);
-        for (int i = 0; i < 8; i++)
-        {
-            float z = position.z - length / 2f + length * (i + 0.5f) / 8f;
-            float y = position.y + top - 0.06f;
-            Part("Babyfoot Rod", PrimitiveType.Cylinder, new Vector3(position.x, y, z), Quaternion.Euler(0f, 0f, 90f),
-                new Vector3(0.016f, width / 2f + 0.25f, 0.016f), metal, group);
-            float handleX = position.x + (i % 2 == 0 ? -1f : 1f) * (width / 2f + 0.25f);
-            Part("Babyfoot Handle", PrimitiveType.Cylinder, new Vector3(handleX, y, z), Quaternion.Euler(0f, 0f, 90f),
-                new Vector3(0.04f, 0.06f, 0.04f), monitor, group);
-            Material team = i % 2 == 0 ? accent : doorBlue;
-            int players = i == 0 || i == 7 ? 1 : (i == 3 || i == 4 ? 5 : (i == 1 || i == 6 ? 2 : 3));
-            const float span = width - 0.12f;
-            for (int k = 0; k < players; k++)
-            {
-                float px = position.x - span / 2f + span * (k + 0.5f) / players;
-                Part("Babyfoot Player", PrimitiveType.Cube, new Vector3(px, y - 0.03f, z), Quaternion.identity,
-                    new Vector3(0.04f, 0.1f, 0.03f), team, group);
-            }
-        }
+        Model("Babyfoot", position, 0f, "Break Room", true);
+        Solid("Babyfoot", position + Vector3.up * 0.46f, new Vector3(0.75f, 0.92f, 1.4f), "Break Room");
     }
 
     static void F4Plants()
@@ -294,8 +289,7 @@ public static partial class CampusMapBuilder
         foreach (var room in rooms)
         foreach (float x in Spread(room.x0 + margin, room.x1 - margin, spacing))
         foreach (float z in Spread(room.z0 + margin, room.z1 - margin, spacing))
-            Part("Ceiling Light", PrimitiveType.Cube, new Vector3(x, y - thickness / 2f - 0.015f, z), Quaternion.identity,
-                new Vector3(1.2f, 0.03f, 0.6f), ceilingLight, group);
+            Model("LightPanel", new Vector3(x, y - thickness / 2f, z), 0f, "Ceiling");
 
         foreach (Renderer r in group.GetComponentsInChildren<Renderer>()) r.enabled = false;
     }
